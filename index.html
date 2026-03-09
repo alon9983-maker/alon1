@@ -1,0 +1,423 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getFirestore, 
+  collection, 
+  addDoc, 
+  onSnapshot, 
+  query, 
+  orderBy, 
+  limit 
+} from 'firebase/firestore';
+import { 
+  getAuth, 
+  signInAnonymously, 
+  signInWithCustomToken,
+  onAuthStateChanged 
+} from 'firebase/auth';
+import { Trophy, Star, User, ChevronRight, Award, CheckCircle2, PlayCircle, Sun, Info, Target, HelpCircle, BookOpen, Flower, Flower2, Leaf, Settings, Download, Search, Zap, Share2, Copy, X } from 'lucide-react';
+
+// Firebase Configuration
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'passover-master-quiz-v3';
+
+const QUIZ_DATA = {
+  laws: {
+    title: "מושגים והלכות (עם בונוסים)",
+    questions: [
+      { q: "מדוע יציאת מצרים היא יסוד האמונה של עם ישראל?", a: ["כי זה סיפור עתיק", "כי בניגוד לבריאה, כל עם ישראל היו נוכחים ועדים לה", "כי המצרים כתבו על זה בספריהם", "כי זה קרה בירושלים"], correct: 1 },
+      { q: "מהו 'חמץ גמור'?", a: ["בצק מאחד מ-5 מיני דגן שתפח", "כל אוכל שנאפה בתנור", "אוכל שיש בו הרבה סוכר", "לחם יבש"], correct: 0 },
+      { q: "מהם חמשת מיני דגן?", a: ["חיטה, שעורה, כוסמין, שיבולת שועל, שיפון", "חיטה, אורז, תירס, שעורה, עדשים", "חיטה, שעורה, שיפון, קינואה, כוסמת", "אורז, דוחן, שעורה, שיפון, תירס"], correct: 0 },
+      { q: "מהו 'חמץ נוקשה'?", a: ["חמץ שקשה ללעוס", "חמץ שאינו ראוי למאכל אדם אך יכול להחמיץ עיסה", "חמץ שנשרף לגמרי", "לחם ישן"], correct: 1 },
+      { q: "מה הדין לגבי 'תערובת חמץ' בפסח?", a: ["מותר ברוב", "אסור בכל כמות שהיא (אפילו במיליונית)", "מותר אם זה התערבב לפני החג", "מותר רק לילדים"], correct: 1 },
+      { q: "מהו המנהג לגבי 'קטניות' אצל האשכנזים?", a: ["מותר לאכול חופשי", "אסור לאכול מחשש לתערובת חמץ או בלבול עם קמח", "מותר רק ביום האחרון", "אסור רק לבני עדות המזרח"], correct: 1 },
+      { q: "מהי 'מצה עשירה'?", a: ["מצה יקרה מאוד", "מצה שנילושה במי פירות או יין ללא מים", "מצה עם שוקולד", "מצה גדולה במיוחד"], correct: 1 },
+      { q: "האם מותר לאשכנזים לאכול מצה עשירה בפסח?", a: ["כן, לכולם", "רק לחולים, זקנים או ילדים קטנים", "אסור בהחלט", "רק בערב פסח"], correct: 1 },
+      { q: "מהו איסור 'בל יראה ובל ימצא'?", a: ["איסור לראות חמץ בטלוויזיה", "איסור שיהיה חמץ בבעלותו של יהודי במהלך הפסח", "איסור לאכול חמץ", "איסור למכור חמץ"], correct: 1 },
+      { q: "🌟 בונוס ציורים: מה המושג? 🥖 + 🚫 + 🔥", a: ["אפיית מצות", "ביעור חמץ", "בדיקת חמץ", "סעודת חג"], correct: 1, isBonus: true },
+      { q: "מהי 'בדיקת חמץ'?", a: ["ניקוי הבית עם שואב אבק", "חיפוש חמץ לאור הנר בליל י\"ד בניסן", "זריקת חמץ לפח", "קניית מצות"], correct: 1 },
+      { q: "מתי נהוג לבצע את בדיקת החמץ?", a: ["בבוקר ערב פסח", "בליל י\"ד בניסן בצאת הכוכבים", "ביום י\"ג בצהריים", "במוצאי החג"], correct: 1 },
+      { q: "מה מברכים לפני בדיקת חמץ?", a: ["על ביעור חמץ", "על בדיקת חמץ", "על מצוות הפסח", "שהכל נהיה בדברו"], correct: 0 },
+      { q: "מה עושים אם מוצאים חמץ במהלך הבדיקה?", a: ["אוכלים אותו", "מניחים אותו בצד כדי לשרוף בבוקר", "זורקים לפח מיד", "נותנים לשכנים"], correct: 1 },
+      { q: "מהו 'ביטול חמץ'?", a: ["הצהרה שהחמץ אינו נחשב בעיניי והוא כעפר הארץ", "מכירת החמץ", "שריפת החמץ", "שטיפת החמץ במים"], correct: 0 },
+      { q: "כמה פעמים מבטלים את החמץ?", a: ["פעם אחת בלילה", "פעמיים: אחרי הבדיקה ואחרי השריפה", "שלוש פעמים", "כל בוקר"], correct: 1 },
+      { q: "מתי שורפים את החמץ (ביעור חמץ)?", a: ["בליל הסדר", "ביום ערב פסח בבוקר (לפני סוף שעה 5)", "בצאת החג", "ביום י\"ג"], correct: 1 },
+      { q: "מהו 'קמח שמור'?", a: ["קמח שנשמר במקרר", "קמח שנשמר ממגע עם מים משעת הקצירה", "קמח ארוז היטב", "קמח שנופה פעמיים"], correct: 1 },
+      { q: "מהם 'מים שלנו' המשמשים לאפיית מצות?", a: ["מים מהברז", "מים שנחו בלילה כדי להתקרר", "מים של המשפחה", "מים רותחים"], correct: 1 },
+      { q: "🌟 בונוס ציורים: מה המושג? 🕯️ + 🥄 + 🥖", a: ["שריפת חמץ", "בדיקת חמץ", "קניית חמץ", "סדר קדש"], correct: 1, isBonus: true },
+      { q: "תוך כמה זמן יש לאפות את המצה מרגע ערבוב המים?", a: ["24 דקות", "18 דקות", "שעה", "חצי שעה"], correct: 1 },
+      { q: "מהי 'מצת מצווה'?", a: ["כל מצה שאוכלים בפסח", "מצה שנאפתה לשם המצווה (בדרך כלל עבודת יד)", "מצה יקרה", "מצה בטעם דבש"], correct: 1 },
+      { q: "מהו העיקרון המנחה בהכשרת כלים?", a: ["ניקוי עם הרבה סבון", "'כבולעו כך פולטו'", "זמן מוציא הכל", "חימום במיקרוגל"], correct: 1 },
+      { q: "כיצד מכשירים כלי ששימושו ישירות על האש (כמו שיפוד)?", a: ["הגעלה במים", "ליבון באש עד שיוצאים ניצוצות", "שטיפה בלבד", "אי אפשר להכשיר"], correct: 1 },
+      { q: "מהי 'הגעלה'?", a: ["טבילת הכלי במים רותחים", "שטיפה במים קרים", "ניקוי עם חול", "צביעה מחדש"], correct: 0 },
+      { q: "האם ניתן להכשיר כלי חרס?", a: ["כן, בהגעלה", "לא ניתן להכשירם כלל", "כן, בליבון", "רק אם הם חדשים"], correct: 1 },
+      { q: "מהו 'מכירת חמץ'?", a: ["מכירת החמץ לגוי כדי שלא יהיה בבעלות יהודי", "מכירת חמץ ליהודי אחר", "זריקת חמץ לרחוב", "הנחה בחנות"], correct: 0 },
+      { q: "מה הדין לגבי חמץ של יהודי שעבר עליו הפסח?", a: ["מותר לאוכלו", "אסור בהנאה (קנס חכמים)", "מותר למכור אותו", "חובה לתת אותו לצדקה"], correct: 1 },
+      { q: "מדוע אוכלים מרור בליל הסדר?", a: ["כי זה בריא", "זכר למרירות שמררו המצרים את חיי אבותינו", "זכר לקורבן פסח", "כי זה הולך עם החרוסת"], correct: 1 },
+      { q: "🌟 בונוס ציורים: מה המושג? 🍷 + 🍷 + 🍷 + 🍷", a: ["ארבע קושיות", "ארבע כוסות", "ארבעת הבנים", "ארבע אמהות"], correct: 1, isBonus: true },
+      { q: "כמה כוסות יין חייבים לשתות בליל הסדר?", a: ["2", "4", "5", "1"], correct: 1 },
+      { q: "מהו ה'אפיקומן'?", a: ["הקינוח של הסדר (זכר לקורבן פסח שנאכל על השובע)", "המתנה שמקבלים", "ההגדה עצמה", "היין של אליהו"], correct: 0 },
+      { q: "מי חייב במצוות 'והגדת לבנך'?", a: ["רק הרבנים", "כל אדם חייב לספר ביציאת מצרים בליל הסדר", "רק מי שיש לו ילדים", "רק הגברים"], correct: 1 }
+    ]
+  },
+  matzah: {
+    title: "אפיית מצות (סרטון)",
+    videoUrl: "https://www.youtube.com/embed/6m6u9uCun5c",
+    questions: [
+      { q: "מהו 'קמח שמור' לפי הסרטון?", a: ["קמח שנשמר במקרר", "קמח שנשמר ממגע עם מים משעת הקצירה", "קמח שהגיע ממחסן סגור", "קמח שנופה פעמיים"], correct: 1 },
+      { q: "כמה זמן מוקצב לכל תהליך האפייה מרגע ערבוב המים?", a: ["24 דקות", "18 דקות", "10 דקות", "30 דקות"], correct: 1 },
+      { q: "🌟 בונוס ציורים: מה המושג? 🌊 + 🌙 = 🥣", a: ["מים שלנו", "קריעת ים סוף", "מרק עוף", "טבילת כלים"], correct: 0, isBonus: true }
+    ]
+  }
+};
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [userData, setUserData] = useState({ name: '', grade: '' });
+  const [isRegistered, setIsRegistered] = useState(false);
+  const [gameState, setGameState] = useState('menu'); 
+  const [currentLevelId, setCurrentLevelId] = useState(null);
+  const [questionIdx, setQuestionIdx] = useState(0);
+  const [score, setScore] = useState(0);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [fullResults, setFullResults] = useState([]); 
+  const [showFeedback, setShowFeedback] = useState(null); 
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) { console.error(err); }
+    };
+    initAuth();
+    const unsubscribeAuth = onAuthStateChanged(auth, setUser);
+    return () => unsubscribeAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const scoresCol = collection(db, 'artifacts', appId, 'public', 'data', 'scores');
+    
+    const qTop = query(scoresCol, orderBy('score', 'desc'), limit(10));
+    const unsubscribeTop = onSnapshot(qTop, (snap) => {
+      setLeaderboard(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+
+    const qAll = query(scoresCol, orderBy('score', 'desc'));
+    const unsubscribeAll = onSnapshot(qAll, (snap) => {
+      setFullResults(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    }, (err) => console.error(err));
+
+    return () => {
+      unsubscribeTop();
+      unsubscribeAll();
+    };
+  }, [user]);
+
+  const handleRegister = (e) => {
+    e.preventDefault();
+    if (userData.name.trim() && userData.grade.trim()) setIsRegistered(true);
+  };
+
+  const startLevel = (id) => {
+    setCurrentLevelId(id);
+    setQuestionIdx(0);
+    setGameState('playing');
+  };
+
+  const handleAnswer = async (idx) => {
+    const currentQuestion = QUIZ_DATA[currentLevelId].questions[questionIdx];
+    const isCorrect = idx === currentQuestion.correct;
+    let nextScore = score;
+
+    if (isCorrect) {
+      setShowFeedback('correct');
+      nextScore += currentQuestion.isBonus ? 25 : 10;
+      setScore(nextScore);
+    } else {
+      setShowFeedback('wrong');
+    }
+
+    setTimeout(async () => {
+      setShowFeedback(null);
+      if (questionIdx + 1 < QUIZ_DATA[currentLevelId].questions.length) {
+        setQuestionIdx(prev => prev + 1);
+      } else {
+        await saveToFirestore(nextScore);
+        setGameState('menu');
+        setCurrentLevelId(null);
+      }
+    }, 1000); 
+  };
+
+  const saveToFirestore = async (finalScore) => {
+    if (!user) return;
+    try {
+      const col = collection(db, 'artifacts', appId, 'public', 'data', 'scores');
+      await addDoc(col, {
+        name: userData.name, 
+        grade: userData.grade, 
+        score: finalScore,
+        userId: user.uid, 
+        timestamp: new Date().toISOString()
+      });
+    } catch (err) { console.error(err); }
+  };
+
+  const copyLink = () => {
+    const url = window.location.href;
+    const el = document.createElement('textarea');
+    el.value = url;
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand('copy');
+    document.body.removeChild(el);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const exportToCSV = () => {
+    if (fullResults.length === 0) return;
+    const headers = ["שם התלמיד", "כיתה", "ניקוד", "תאריך"];
+    const rows = fullResults.map(r => [r.name, r.grade, r.score, new Date(r.timestamp).toLocaleDateString('he-IL')]);
+    let csvContent = "\uFEFF" + headers.join(",") + "\n";
+    rows.forEach(row => { csvContent += row.join(",") + "\n"; });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `passover_results_${new Date().toLocaleDateString()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const filteredResults = fullResults.filter(r => 
+    r.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    r.grade.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  if (!isRegistered) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-pink-50 flex items-center justify-center p-4 font-sans text-right" dir="rtl">
+        <div className="bg-white/90 backdrop-blur-sm p-8 rounded-[3rem] shadow-2xl w-full max-w-md border-4 border-pink-100 relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-4 text-pink-200"><Flower2 className="w-12 h-12 rotate-12" /></div>
+          <div className="flex justify-center mb-6"><div className="bg-pink-100 p-4 rounded-full"><Sun className="w-12 h-12 text-pink-600 animate-pulse" /></div></div>
+          <h1 className="text-3xl font-black text-gray-800 mb-2 text-center">מרוץ אביב ויהדותון</h1>
+          <p className="text-emerald-700 font-bold mb-4 text-center italic">חג הפסח - חג האביב הגיע!</p>
+          
+          <div className="bg-yellow-50 p-4 rounded-2xl border-2 border-yellow-200 mb-6 text-center animate-bounce">
+            <p className="text-yellow-800 font-black text-sm">המורה: אל תשכח לשתף!</p>
+            <p className="text-yellow-700 text-xs">השתמש בכפתור ה- <Share2 className="inline w-3 h-3" /> שבתוך האפליקציה למעלה.</p>
+          </div>
+
+          <form onSubmit={handleRegister} className="space-y-4 relative z-10">
+            <div>
+              <label className="block text-gray-700 font-bold mb-1 mr-2">שם מלא:</label>
+              <input required className="w-full p-4 bg-white/50 border-2 border-pink-50 rounded-2xl outline-none focus:border-pink-300 text-lg shadow-inner text-right" value={userData.name} onChange={(e) => setUserData({...userData, name: e.target.value})} />
+            </div>
+            <div>
+              <label className="block text-gray-700 font-bold mb-1 mr-2">כיתה:</label>
+              <input required className="w-full p-4 bg-white/50 border-2 border-pink-50 rounded-2xl outline-none focus:border-pink-300 text-lg shadow-inner text-right" value={userData.grade} onChange={(e) => setUserData({...userData, grade: e.target.value})} />
+            </div>
+            <button className="w-full mt-6 py-4 bg-gradient-to-r from-pink-400 to-orange-400 hover:from-pink-500 hover:to-orange-500 text-white rounded-2xl font-black text-xl shadow-lg transition-transform active:scale-95 border-b-4 border-pink-700">התחל באתגר!</button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const currentLevel = currentLevelId ? QUIZ_DATA[currentLevelId] : null;
+  const currentQuestion = currentLevel ? currentLevel.questions[questionIdx] : null;
+
+  return (
+    <div className="min-h-screen bg-[#fdfaf5] font-sans pb-12" dir="rtl">
+      {/* Share Modal */}
+      {showShareModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-sm rounded-[2.5rem] shadow-2xl p-8 border-4 border-emerald-100 space-y-6 relative text-right">
+            <button onClick={() => setShowShareModal(false)} className="absolute top-4 left-4 p-2 text-slate-300 hover:text-slate-600 transition-colors"><X className="w-6 h-6" /></button>
+            <div className="bg-emerald-50 w-16 h-16 rounded-3xl flex items-center justify-center text-emerald-600 mb-2"><Share2 className="w-8 h-8" /></div>
+            <div>
+              <h3 className="text-2xl font-black text-gray-800">שיתוף המשחק</h3>
+              <p className="text-slate-500 font-bold text-sm">העתק את הקישור ושלח לתלמידים</p>
+            </div>
+            <div className="space-y-2">
+              <div className="bg-slate-50 p-4 rounded-2xl border-2 border-slate-100 break-all text-xs font-mono text-left text-slate-400 select-all">
+                {window.location.href}
+              </div>
+              <button onClick={copyLink} className={`w-full py-4 rounded-2xl font-black flex items-center justify-center gap-2 transition-all ${copied ? 'bg-emerald-500 text-white' : 'bg-slate-800 text-white hover:bg-slate-900'}`}>
+                {copied ? <><CheckCircle2 className="w-5 h-5" /> הועתק!</> : <><Copy className="w-5 h-5" /> העתק קישור</>}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <nav className="bg-white/90 backdrop-blur-md sticky top-0 z-50 border-b-2 border-pink-50 p-4 shadow-sm">
+        <div className="max-w-4xl mx-auto flex justify-between items-center">
+          <div className="flex items-center gap-3">
+            <div className="bg-pink-500 p-2 rounded-xl text-white shadow-lg"><User className="w-5 h-5" /></div>
+            <div className="text-right">
+              <p className="font-black text-gray-800 leading-none">{userData.name}</p>
+              <p className="text-[10px] text-pink-400 font-bold mt-1 uppercase">כיתה {userData.grade}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {/* כפתור השיתוף כאן! */}
+            <div className="relative group">
+              <button 
+                onClick={() => setShowShareModal(true)} 
+                className="p-3 rounded-2xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all shadow-sm flex items-center gap-2"
+                title="שתף עם תלמידים"
+              >
+                <Share2 className="w-5 h-5" />
+                <span className="font-black text-sm hidden md:inline">שיתוף</span>
+              </button>
+              {/* רמז ויזואלי למורה */}
+              <div className="absolute -top-2 -right-2 w-4 h-4 bg-red-500 rounded-full animate-ping"></div>
+            </div>
+
+            <button onClick={() => setIsAdmin(!isAdmin)} className={`p-3 rounded-2xl transition-colors ${isAdmin ? 'bg-pink-600 text-white' : 'text-slate-300 hover:bg-slate-100'}`} title="ניהול מורה">
+              <Settings className="w-5 h-5" />
+            </button>
+            
+            <div className="bg-yellow-400 px-5 py-2 rounded-2xl flex items-center gap-2 border-b-4 border-yellow-600 shadow-sm">
+              <Star className="text-white fill-white w-5 h-5" />
+              <span className="font-black text-yellow-900 text-xl leading-none">{score}</span>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-4xl mx-auto p-4 py-8">
+        {isAdmin ? (
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6 text-right">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+              <div>
+                <h2 className="text-3xl font-black text-gray-800">ניהול וציונים</h2>
+                <p className="text-slate-500 font-bold italic">מעקב אחר הישגי התלמידים</p>
+              </div>
+              <button onClick={exportToCSV} className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-2xl font-black flex items-center gap-2 shadow-lg"><Download className="w-5 h-5" /> ייצא לאקסל </button>
+            </div>
+
+            <div className="bg-white p-6 rounded-[2.5rem] shadow-xl border-4 border-slate-100 space-y-4">
+              <div className="relative">
+                <Search className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
+                <input type="text" placeholder="חיפוש לפי שם או כיתה..." className="w-full pr-12 pl-4 py-4 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-pink-300 outline-none text-right font-bold" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+              </div>
+              <div className="overflow-x-auto rounded-3xl">
+                <table className="w-full text-right">
+                  <thead><tr className="bg-slate-50 text-slate-600 font-black text-xs uppercase"><th className="p-5 border-b">דירוג</th><th className="p-5 border-b">תלמיד</th><th className="p-5 border-b">כיתה</th><th className="p-5 border-b">ציון</th><th className="p-5 border-b text-left">תאריך</th></tr></thead>
+                  <tbody className="divide-y divide-slate-50 font-bold text-gray-700">
+                    {filteredResults.map((res, i) => (
+                      <tr key={res.id} className="hover:bg-pink-50/30">
+                        <td className="p-5"><span className={`w-8 h-8 inline-flex items-center justify-center rounded-lg ${i < 3 ? 'bg-yellow-400 text-white' : 'bg-slate-100'}`}>{i + 1}</span></td>
+                        <td className="p-5">{res.name}</td>
+                        <td className="p-5"><span className="bg-emerald-50 text-emerald-600 px-3 py-1 rounded-lg">כיתה {res.grade}</span></td>
+                        <td className="p-5 text-xl text-pink-600">{res.score}</td>
+                        <td className="p-5 text-xs text-left">{new Date(res.timestamp).toLocaleDateString('he-IL')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {gameState === 'menu' && (
+              <div className="space-y-10 animate-in fade-in duration-500 text-right">
+                <div className="text-center space-y-2 relative">
+                  <h2 className="text-4xl font-black text-gray-800">הלכות ומושגים - פסח</h2>
+                  <p className="text-emerald-600 font-bold text-lg">שימו לב לשאלות הבונוס בציורים!</p>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-6">
+                  {Object.entries(QUIZ_DATA).map(([id, level]) => (
+                    <div key={id} onClick={() => startLevel(id)} className="bg-white p-8 rounded-[2.5rem] shadow-xl border-b-8 border-pink-50 hover:border-pink-400 hover:-translate-y-2 transition-all cursor-pointer group relative overflow-hidden">
+                      <div className="bg-pink-50 w-14 h-14 rounded-2xl flex items-center justify-center mb-4 text-pink-500"><BookOpen className="w-8 h-8" /></div>
+                      <h3 className="text-2xl font-black text-gray-800">{level.title}</h3>
+                      <div className="flex gap-2 mt-2">
+                        <span className="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-500">{level.questions.length} שאלות</span>
+                        <span className="bg-yellow-100 px-3 py-1 rounded-full text-xs font-bold text-yellow-600 flex items-center gap-1"><Zap className="w-3 h-3 fill-yellow-600" /> בונוס כלול</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <section className="bg-white rounded-[2.5rem] shadow-2xl border-4 border-pink-50 overflow-hidden">
+                  <div className="bg-pink-600 p-6 text-white flex items-center justify-between"><div className="flex items-center gap-4"><Trophy className="text-yellow-300 w-8 h-8" /><h3 className="font-black text-xl">לוח התוצאות</h3></div></div>
+                  <div className="divide-y divide-pink-50">
+                    {leaderboard.map((entry, idx) => (
+                      <div key={entry.id} className="flex items-center justify-between p-5">
+                        <div className="flex items-center gap-4">
+                          <div className={`w-8 h-8 flex items-center justify-center rounded-lg font-black ${idx === 0 ? 'bg-yellow-400 text-white' : 'bg-pink-50 text-pink-600'}`}>{idx + 1}</div>
+                          <div className="text-right"><p className="font-black text-gray-800">{entry.name}</p><p className="text-xs font-bold text-emerald-500">כיתה {entry.grade}</p></div>
+                        </div>
+                        <div className="font-black text-pink-600 text-xl">{entry.score}</div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {gameState === 'playing' && currentQuestion && (
+              <div className="max-w-2xl mx-auto space-y-6 animate-in zoom-in-95 relative">
+                <div className={`bg-white rounded-[3rem] shadow-2xl border-4 overflow-hidden ${currentQuestion.isBonus ? 'border-yellow-300' : 'border-pink-100'}`}>
+                  <div className="absolute top-0 right-0 left-0 h-2 bg-slate-100">
+                    <div className={`h-full transition-all duration-500 ${currentQuestion.isBonus ? 'bg-yellow-400' : 'bg-pink-400'}`} style={{ width: `${((questionIdx + 1) / currentLevel.questions.length) * 100}%` }}></div>
+                  </div>
+
+                  <div className="p-8 space-y-6 text-right">
+                    <div className="flex justify-between items-center">
+                       <div className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-bold text-sm ${currentQuestion.isBonus ? 'bg-yellow-100 text-yellow-700' : 'bg-pink-50 text-pink-700'}`}>
+                        {currentQuestion.isBonus ? <Zap className="w-5 h-5 fill-yellow-600" /> : <Target className="w-4 h-4" />} 
+                        {currentQuestion.isBonus ? 'שאלת בונוס בציורים! (25 נקודות)' : currentLevel.title} 
+                       </div>
+                      <span className="text-slate-400 font-bold text-sm">שאלה {questionIdx + 1} / {currentLevel.questions.length}</span>
+                    </div>
+
+                    <h3 className={`font-black leading-tight min-h-[4rem] ${currentQuestion.isBonus ? 'text-4xl text-center bg-slate-50 py-8 rounded-3xl' : 'text-2xl text-gray-800'}`}>
+                      {currentQuestion.q}
+                    </h3>
+
+                    <div className="grid gap-3 relative">
+                      {showFeedback && (
+                        <div className={`absolute inset-0 z-20 flex items-center justify-center rounded-2xl backdrop-blur-sm ${showFeedback === 'correct' ? 'bg-emerald-500/20' : 'bg-red-500/20'}`}>
+                          <div className={`p-4 rounded-full bg-white shadow-2xl animate-bounce ${showFeedback === 'correct' ? 'text-emerald-500' : 'text-red-500'}`}>
+                            {showFeedback === 'correct' ? <CheckCircle2 className="w-16 h-16" /> : <Info className="w-16 h-16" />}
+                          </div>
+                        </div>
+                      )}
+                      {currentQuestion.a.map((opt, i) => (
+                        <button key={i} onClick={() => handleAnswer(i)} disabled={showFeedback !== null} className={`w-full text-right p-5 rounded-2xl border-2 transition-all font-bold text-gray-700 flex justify-between items-center shadow-sm ${currentQuestion.isBonus ? 'border-yellow-100 hover:border-yellow-400 hover:bg-yellow-50' : 'border-slate-100 hover:border-pink-400 hover:bg-pink-50'}`}>
+                          <span>{opt}</span>
+                          <ChevronRight className={`w-5 h-5 ${currentQuestion.isBonus ? 'text-yellow-300' : 'text-slate-200'}`} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <button onClick={() => {setGameState('menu'); setCurrentLevelId(null);}} className="w-full py-3 text-pink-600 font-black hover:underline">ביטול וחזרה לתפריט</button>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+      <footer className="text-center p-8 text-pink-800/30 text-[10px] font-bold"> <p>© תשפ"ה - מרוץ יהדותון וחג האביב</p> </footer>
+    </div>
+  );
+}
